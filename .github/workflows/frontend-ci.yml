@@ -1,10 +1,10 @@
 name: videoapp-client
 
 env:
-  ENVIRONMENT: dev
+  ENVIRONMENT: ec2-stack
   PROJECT: videoapp
   AWS_REGION: eu-central-1
-  IAM_ECR_ROLE_ARN: arn:aws:iam::342050997730:role/videoapp-dev-342050997730-github-actions-deploy-videoapp_client
+  IAM_ECR_ROLE_ARN: arn:aws:iam::342050997730:role/videoapp-ec2-stack-342050997730-cicd-deploy-videoapp_client
 
 on:
   push:
