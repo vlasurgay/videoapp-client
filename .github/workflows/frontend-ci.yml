@@ -1,10 +1,7 @@
 name: videoapp-client
 
 env:
-  ENVIRONMENT: ec2-stack
-  PROJECT: videoapp
-  AWS_REGION: eu-central-1
-  IAM_ECR_ROLE_ARN: arn:aws:iam::342050997730:role/videoapp-ec2-stack-342050997730-cicd-deploy-videoapp_client
+  IMAGE_TAG: ${{ github.sha }}-${{ github.run_attempt }}
 
 on:
   push:
@@ -21,32 +18,28 @@ permissions:
 jobs:
   build:
     name: build
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: checkout
-        uses: actions/checkout@v7
-
-      - name: set up node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: npm
-
-      - name: install dependencies
-        run: npm ci
-
-      - name: build
-        run: npm run build
+    if: github.ref == 'refs/heads/master' && vars.ACTIVE_STACK == 'ec2_stack'
+    uses: ./.github/workflows/build.yml
 
   login_and_push:
     name: login to aws, build docker and push
     runs-on: ubuntu-latest
+    environment: ecs_stack
     needs: build
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+
     permissions:
       id-token: write
       contents: read
+    
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      IAM_ECR_ROLE_ARN: ${{ vars.IAM_ECR_ROLE_ARN }}
+      PROJECT: ${{ vars.PROJECT }}
+      ENVIRONMENT: ${{ vars.ENVIRONMENT }}
+
+    outputs:
+      client_image: ${{ steps.resolve_image.outputs.client_image }}
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -65,11 +58,12 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: resolve image name
+        id: resolve_image
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
           ECR_PREFIX="${REGISTRY}/${PROJECT}-${ENVIRONMENT}-${REGISTRY%%.*}"
-          echo "CLIENT_IMAGE=${ECR_PREFIX}-client" >> "$GITHUB_ENV"
+          echo "client_image=${ECR_PREFIX}-client" >> "$GITHUB_OUTPUT"
 
       - name: build and push videoapp-client
         uses: docker/build-push-action@v7
@@ -77,19 +71,29 @@ jobs:
           context: .
           target: videoapp-client
           push: true
-          tags: ${{ env.CLIENT_IMAGE }}:${{ github.sha }}
+          tags: ${{ steps.resolve_image.outputs.client_image }}:${{ env.IMAGE_TAG }}
           cache-from: type=gha,scope=videoapp
           cache-to: type=gha,mode=max,scope=videoapp
 
   deploy:
     name: deploy to EC2
     runs-on: ubuntu-latest
+    environment: ecs_stack
     needs: login_and_push
+
     concurrency:
       group: deploy-ec2
+
     permissions:
       id-token: write
       contents: read
+
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      IAM_ECR_ROLE_ARN: ${{ vars.IAM_ECR_ROLE_ARN }}
+      PROJECT: ${{ vars.PROJECT }}
+      ENVIRONMENT: ${{ vars.ENVIRONMENT }}
+
     steps:
       - name: Check out deploy files
         uses: actions/checkout@v7
@@ -104,8 +108,6 @@ jobs:
 
       - name: Deploy via SSM Run Command
         shell: bash
-        env:
-          TAG: ${{ github.sha }}
         run: |
           REMOTE=$(cat << 'SCRIPT'
             cd /opt/videoapp
@@ -125,12 +127,12 @@ jobs:
             
           COMPOSE_B64=$(base64 -w0 docker-compose.client.yml)
           
-          PAYLOAD=$(REMOTE="$REMOTE" COMPOSE_B64="$COMPOSE_B64" python3 << 'PY'
+          PAYLOAD=$(REMOTE="$REMOTE" COMPOSE_B64="$COMPOSE_B64" IMAGE_TAG="$IMAGE_TAG" python3 << 'PY'
           import json, os
           e = os.environ
           commands = [
           "set -eu",
-          f"export TAG={e['TAG']} PROJECT={e['PROJECT']} ENVIRONMENT={e['ENVIRONMENT']} AWS_REGION={e['AWS_REGION']}",
+          f"export TAG={e['IMAGE_TAG']} PROJECT={e['PROJECT']} ENVIRONMENT={e['ENVIRONMENT']} AWS_REGION={e['AWS_REGION']}",
           f"echo {e['COMPOSE_B64']} | base64 -d > /opt/videoapp/docker-compose.client.yml",
           e["REMOTE"]
           ]
