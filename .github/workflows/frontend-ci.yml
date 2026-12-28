@@ -24,7 +24,7 @@ jobs:
   login_and_push:
     name: login to aws, build docker and push
     runs-on: ubuntu-latest
-    environment: ecs_stack
+    environment: ec2_stack
     needs: build
 
     permissions:
@@ -78,7 +78,7 @@ jobs:
   deploy:
     name: deploy to EC2
     runs-on: ubuntu-latest
-    environment: ecs_stack
+    environment: ec2_stack
     needs: login_and_push
 
     concurrency:
