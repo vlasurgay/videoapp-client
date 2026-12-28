@@ -37,7 +37,7 @@ jobs:
       cancel-in-progress: false
 
     env:
-      AWS_S3_FRONTEND_BUCKET: ${{ vars.AWS_S3_BUCKET }}
+      AWS_S3_FRONTEND_BUCKET: ${{ vars.AWS_S3_FRONTEND_BUCKET }}
       AWS_CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.AWS_CLOUDFRONT_DISTRIBUTION_ID }}
       AWS_REGION: ${{ vars.AWS_REGION }}
       AWS_FRONTEND_DEPLOY_ROLE_ARN: ${{ vars.AWS_FRONTEND_DEPLOY_ROLE_ARN }}
@@ -69,14 +69,14 @@ jobs:
 
       - name: sync to s3
         run: |
-          aws s3 sync $DIST_DIR "s3://${AWS_S3_BUCKET}/" \
+          aws s3 sync $DIST_DIR "s3://${AWS_S3_FRONTEND_BUCKET}/" \
             --region "$AWS_REGION" \
             --exclude "index.html" \
             --cache-control "max-age=31536000,public,immutable"
         
       - name: sync index.html to s3
         run: |
-          aws s3 cp "$DIST_DIR/index.html" "s3://${AWS_S3_BUCKET}/index.html" \
+          aws s3 cp "$DIST_DIR/index.html" "s3://${AWS_S3_FRONTEND_BUCKET}/index.html" \
             --region "$AWS_REGION" \
             --cache-control "max-age=0,no-cache,no-store,must-revalidate,public"
 
