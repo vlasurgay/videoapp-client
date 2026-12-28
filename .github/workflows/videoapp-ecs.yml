@@ -54,7 +54,6 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: install and build angular
-        working-directory: frontend
         run: |
           npm ci
           npm run build -- --configuration production
